@@ -16,7 +16,7 @@ import Quartz
 
 from secretarybird import keys
 from secretarybird.keys import FLAGS_CHANGED, KEY_DOWN
-from secretarybird.macos import desktop, grants, runloop
+from secretarybird.macos import desktop, grants, memory, runloop
 from tests import support
 
 if TYPE_CHECKING:
@@ -913,3 +913,19 @@ def test_an_error_on_the_main_queue_is_logged_by_its_type_and_never_its_message(
     support.wait_until(lambda: log.lines, 2.0)
     assert log.lines == [("error", "app.error", {"where": "main_queue", "error_type": "ValueError"})]
     assert sentinel not in repr(log.lines)
+
+
+def test_the_memory_footprint_of_this_process_is_a_positive_number_of_bytes() -> None:
+    size = memory.footprint_bytes()
+    assert size is not None
+    assert size > 1_000_000
+
+
+def test_a_footprint_that_cannot_be_read_is_none_and_never_raises(monkeypatch: pytest.MonkeyPatch) -> None:
+    def refuse() -> int:
+        raise OSError("refused")
+
+    monkeypatch.setattr(memory, "_read", refuse)
+    assert memory.footprint_bytes() is None
+    monkeypatch.setattr(memory, "_read", lambda: 0)
+    assert memory.footprint_bytes() is None
