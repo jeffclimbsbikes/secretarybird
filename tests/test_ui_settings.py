@@ -906,3 +906,89 @@ def test_the_settings_page_shows_on_screen_and_closes(tmp_path: Path) -> None:
         shell.close()
     assert s.page_shown.get() is False
     assert s.keys.handler is None
+
+
+GB = 1024**3
+
+
+def with_footprint(s: Stand, footprint: Callable[[], int | None]) -> None:
+    s.model.parts = replace(s.model.parts, footprint=footprint)
+
+
+def test_the_memory_line_shows_only_the_footprint_when_the_precision_is_the_launched_one(tmp_path: Path) -> None:
+    s = shown(tmp_path, text='precision = "float32"\n', running=settings.Settings(precision="float32"))
+    with_footprint(s, lambda: int(2.46 * GB))
+    assert s.model.memory_line() == "Using 2.5 GB now."
+    s.model.set_setting("precision", "int8")
+    s.settle()
+    s.model.set_setting("precision", "float32")
+    s.settle()
+    assert s.model.memory_line() == "Using 2.5 GB now."
+
+
+def test_the_memory_line_moves_the_footprint_by_the_difference_between_the_two_precisions(tmp_path: Path) -> None:
+    s = shown(tmp_path, text='precision = "float32"\n', running=settings.Settings(precision="float32"))
+    with_footprint(s, lambda: int(3.5 * GB))
+    s.model.set_setting("precision", "int8")
+    s.settle()
+    assert s.model.memory_line() == "Using 3.5 GB now. About 2.0 GB after Relaunch."
+    s.model.set_setting("precision", "bfloat16")
+    s.settle()
+    assert s.model.memory_line() == "Using 3.5 GB now. About 2.8 GB after Relaunch."
+
+
+def test_the_memory_line_adds_to_the_footprint_when_the_chosen_precision_is_larger(tmp_path: Path) -> None:
+    s = shown(tmp_path, text='precision = "float32"\n', running=settings.Settings(precision="int4"))
+    with_footprint(s, lambda: int(1.2 * GB))
+    assert s.model.memory_line() == "Using 1.2 GB now. About 2.9 GB after Relaunch."
+
+
+def test_the_memory_estimate_is_never_below_the_chosen_precisions_own_size(tmp_path: Path) -> None:
+    s = shown(tmp_path, text='precision = "int4"\n', running=settings.Settings(precision="float32"))
+    with_footprint(s, lambda: int(1.0 * GB))
+    assert s.model.memory_line() == "Using 1.0 GB now. About 0.8 GB after Relaunch."
+
+
+def test_the_memory_line_falls_back_to_the_table_when_the_footprint_cannot_be_read(tmp_path: Path) -> None:
+    s = shown(tmp_path, text='precision = "int4"\n', running=settings.Settings(precision="float32"))
+    with_footprint(s, lambda: None)
+    assert s.model.memory_line() == "About 0.8 GB after Relaunch."
+    s.model.set_setting("precision", "float32")
+    s.settle()
+    assert s.model.memory_line() == ""
+
+
+class FakeTimer:
+    """Stand in for `timers.Timer`, so the page's refresh can be fired by hand."""
+
+    def __init__(self, tick: Callable[[], bool]) -> None:
+        self.tick = tick
+        self.cancelled = False
+
+    def cancel(self) -> None:
+        self.cancelled = True
+
+
+def test_the_page_draws_the_memory_line_when_shown_and_follows_the_footprint_until_it_is_hidden(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    made: list[FakeTimer] = []
+
+    def repeat(_interval_s: float, tick: Callable[[], bool]) -> FakeTimer:
+        made.append(FakeTimer(tick))
+        return made[-1]
+
+    monkeypatch.setattr(ui_settings.timers, "repeat", repeat)
+    page, s, shell, _ = built(tmp_path, text='precision = "float32"\n', running=settings.Settings(precision="float32"))
+    reads = [2 * GB]
+    with_footprint(s, lambda: reads[-1])
+    try:
+        page.shown(focus=True)
+        assert str(page.lines["memory"].stringValue()) == "Using 2.0 GB now."
+        reads.append(3 * GB)
+        assert made[-1].tick() is False
+        assert str(page.lines["memory"].stringValue()) == "Using 3.0 GB now."
+        page.hidden()
+        assert made[-1].cancelled
+    finally:
+        shell.close()

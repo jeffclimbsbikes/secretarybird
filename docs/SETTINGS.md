@@ -26,6 +26,9 @@ For completion and validation in an editor that uses Taplo (such as the Even Bet
 The `precision` setting trades memory against accuracy. `int8` and `int4` quantize the same pinned model when it
 loads, so there is no extra download. Changing the setting reloads the model on the next launch.
 
+The Settings page shows how much memory the app uses now (its physical footprint, as in Activity Monitor) and, once
+you pick a different precision, roughly what the app would use after a relaunch.
+
 | Settings page | Value | Memory after load | WER |
 |---|---|---|---|
 | Full · 2.5 GB | `"float32"` | 2.47 GB | 2.81% |

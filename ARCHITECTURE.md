@@ -90,6 +90,7 @@ jobs (`runloop.background`) and the audio device watcher.
 | The key tap only listens | It can't block or change any key event. |
 | Carbon hot keys are called through ctypes | PyObjC doesn't wrap Carbon's hot key API. |
 | The paste's key code is looked up on the main thread and cached (`macos.desktop.PasteKey`) | The keyboard layout may only be read on the main thread, and the paste is posted from the dictation thread. `macos.desktop.paste_key` never raises. It returns the US position of V (key code 0x09) when the layout can't be read or has no V key. |
+| The Settings page reads the app's memory footprint every 3 s while it is shown (`macos.memory.footprint_bytes`) | It is one syscall on the main thread and never touches MLX. It never raises: if the read fails, the page leaves out the "now" figure. |
 | The model is warmed up every 5 s, only while the key is held | macOS can page the model out of memory after 10 to 20 s idle. |
 | The model is downloaded once, at a pinned revision with pinned SHA-256 hashes | The download is the app's only network access. |
 | librosa, numba and llvmlite are never imported | The hardened runtime kills llvmlite's JIT compiler. |

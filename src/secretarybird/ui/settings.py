@@ -12,7 +12,7 @@ from secretarybird import audio_devices, keys, logs, settings, store, tomlfile
 from secretarybird.engine import PRECISIONS, Precision
 from secretarybird.keys import DICTATION_KEYS
 from secretarybird.logs import log
-from secretarybird.macos import login_item
+from secretarybird.macos import login_item, memory, timers
 from secretarybird.macos.login_item import Result, Status, Switch
 from secretarybird.sounds import Cue, Player
 from secretarybird.ui import design
@@ -65,6 +65,8 @@ PRECISION_CHOICES: dict[Precision, tuple[str, float]] = {
     "int4": ("Smallest", 0.8),
 }
 PRECISION_LINE = "Memory figures are approximate. The smallest can miss rare words."
+MEMORY_REFRESH_S = 3.0
+BYTES_PER_GB = 1024**3
 OPEN_LOG = "Open Log"
 SHOW_LOG = "Show Log in Finder"
 REPORT_LINE = (
@@ -210,6 +212,7 @@ class Parts:
     unavailable: Callable[[], frozenset[str]] = frozenset  # Returns the keys.CHORDS names that another app holds.
     microphone_name: Callable[[], str] = str  # Returns the chosen input's name, kept in state.json.
     name_microphone: Callable[[str], None] = lambda _name: None
+    footprint: Callable[[], int | None] = memory.footprint_bytes
 
 
 @dataclass(frozen=True)
@@ -347,6 +350,23 @@ class SettingsModel:
 
     def after_relaunch(self, name: str) -> bool:
         return name in self.pending()
+
+    def memory_line(self) -> str:
+        """Return the memory in use now and, when the chosen precision differs from the launched one, the estimate.
+
+        The footprint includes MLX's cache and Python, so the estimate moves it by the difference between the two
+        precisions' loaded sizes. It never goes below the chosen precision's own size. If the footprint can't be read,
+        the estimate is that size alone.
+        """
+        size = self.parts.footprint()
+        now = None if size is None else size / BYTES_PER_GB
+        sentences = [] if now is None else [f"Using {now:.1f} GB now."]
+        launched, chosen = self.parts.settings.launched.precision, self.current.precision
+        if chosen != launched:
+            wanted = PRECISION_CHOICES[chosen][1]
+            after = wanted if now is None else max(now - PRECISION_CHOICES[launched][1] + wanted, wanted)
+            sentences.append(f"About {after:.1f} GB after Relaunch.")
+        return " ".join(sentences)
 
     def key_shown(self) -> keys.Modifier:
         """Return the chosen key that is waiting for its press, or else the file's key."""
@@ -675,6 +695,7 @@ class SettingsPage(Page):
         self.keycap: design.Keycap | None = None
         self.shortcut_lines: dict[str, Any] = {}
         self.pending_row: Any = None
+        self._memory_timer: timers.Timer | None = None
         self._view: Any = None
         self._drawing = False
 
@@ -691,11 +712,29 @@ class SettingsPage(Page):
     @override
     def shown(self, *, focus: bool) -> None:
         self.model.shown()
+        self._draw_memory()
+        if self._memory_timer is not None:
+            self._memory_timer.cancel()
+        self._memory_timer = timers.repeat(MEMORY_REFRESH_S, self._memory_tick)
 
     @override
     def hidden(self) -> None:
+        if self._memory_timer is not None:
+            self._memory_timer.cancel()
+            self._memory_timer = None
         self.model.hidden()
         self.draw()
+
+    def _memory_tick(self) -> bool:
+        self._draw_memory()
+        return False
+
+    def _draw_memory(self) -> None:
+        line = self.lines.get("memory")
+        if line is not None:
+            text = self.model.memory_line()
+            line.setStringValue_(text)
+            line.setHidden_(not text)
 
     def switched(self, name: str, on: bool) -> None:
         if name == "sounds":
@@ -898,10 +937,11 @@ class SettingsPage(Page):
             self.lines[f"{stepper.name}_pending"] = waiting
         precision = _popup(t, "precisionChosen:", "Precision")
         _fill(precision, [(precision_title(p), p) for p in PRECISIONS], PRECISIONS[0])
-        precision_pending = _line()
-        precision_row = _row("Precision", precision_pending, precision, description=PRECISION_LINE)
+        precision_pending, memory = _line(), _line()
+        precision_row = _row("Precision", precision_pending, precision, description=PRECISION_LINE, lines=[memory])
         self.controls["precision"] = precision
         self.lines["precision_pending"] = precision_pending
+        self.lines["memory"] = memory
         data = design.label("", PATH_STYLE, secondary=True)
         data.setSelectable_(True)
         data.setLineBreakMode_(AppKit.NSLineBreakByTruncatingMiddle)
@@ -974,6 +1014,7 @@ class SettingsPage(Page):
             number.field.setStringValue_(f"{value:.{number.stepper.decimals}f} {number.stepper.unit}")
         c["precision"].selectItemAtIndex_(list(PRECISIONS).index(values.precision))
         c["precision"].setEnabled_(model.enabled("precision"))
+        self._draw_memory()
         lines["data_folder"].setStringValue_(shown_path(model.parts.data_folder))
         self._draw_security()
         unavailable = self.model.parts.unavailable()
