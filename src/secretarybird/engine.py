@@ -8,6 +8,7 @@ from typing import Literal, Protocol, get_args
 
 import huggingface_hub.constants
 import mlx.core as mx
+import mlx.nn as nn
 import numpy as np
 from huggingface_hub import snapshot_download
 from huggingface_hub.errors import LocalEntryNotFoundError
@@ -19,8 +20,10 @@ from secretarybird.saving import SAMPLE_RATE
 
 REPO = model_files.MODEL.repo
 REVISION = model_files.MODEL.revision
-Precision = Literal["float32", "bfloat16"]
+Precision = Literal["float32", "bfloat16", "int8", "int4"]
 PRECISIONS = get_args(Precision)
+QUANTIZED_BITS = {"int8": 8, "int4": 4}
+QUANT_GROUP_SIZE = 64
 CACHE_LIMIT_BYTES = 512 * 2**20  # Without a cap, MLX keeps about 15 GB of freed buffers.
 WARM_UP_S = 1.0
 
@@ -54,10 +57,16 @@ def present() -> bool:
 
 def load(precision: str) -> ParakeetTDT:
     mx.set_cache_limit(CACHE_LIMIT_BYTES)
-    model = from_pretrained(str(snapshot()), dtype=getattr(mx, precision))
+    bits = QUANTIZED_BITS.get(precision)
+    # Quantizing from bfloat16 rather than float32 keeps the load peak near 2 GB instead of 2.8 GB, same accuracy.
+    dtype = getattr(mx, precision) if bits is None else mx.bfloat16
+    model = from_pretrained(str(snapshot()), dtype=dtype)
     if not isinstance(model, ParakeetTDT):
         raise ModelError(f"{REPO} loaded as a {type(model).__name__}, not a Parakeet TDT model")
+    if bits is not None:
+        nn.quantize(model, group_size=QUANT_GROUP_SIZE, bits=bits)
     mx.eval(model.parameters())
+    mx.clear_cache()  # Free buffers left from converting or quantizing the weights before the warm-up.
     warm(model)
     return model
 

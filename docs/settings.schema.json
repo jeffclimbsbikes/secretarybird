@@ -53,10 +53,12 @@
     },
     "precision": {
       "default": "float32",
-      "description": "Model weight precision. bfloat16 uses less memory.",
+      "description": "Model weight precision. Smaller values use less memory.",
       "enum": [
         "float32",
-        "bfloat16"
+        "bfloat16",
+        "int8",
+        "int4"
       ],
       "title": "precision",
       "type": "string"

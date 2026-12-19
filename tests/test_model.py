@@ -37,6 +37,18 @@ def model() -> ParakeetTDT:
     return engine.load("float32")
 
 
+@pytest.mark.model
+@pytest.mark.parametrize("precision", ["bfloat16", "int8", "int4"])
+def test_the_bundled_clip_is_transcribed_at_a_smaller_precision(precision: str) -> None:
+    need_checkpoint()
+    loaded = engine.load(precision)
+    samples, _ = sf.read(CLIP, dtype="float32")
+    entry = dictate_clip(
+        samples, functools.partial(engine.transcribe, loaded), functools.partial(engine.warm, loaded), Settings()
+    )
+    assert entry.text == "He tried to think how it could be."
+
+
 def no_checkpoint() -> None:
     raise engine.ModelError
 

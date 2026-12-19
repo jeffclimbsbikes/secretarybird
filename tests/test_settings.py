@@ -49,6 +49,7 @@ def test_the_data_folder_is_no_setting(tmp_path: Path) -> None:
         ('trigger = "terminal"', "unknown setting trigger"),
         ('dictation_key = "caps_lock"', "dictation_key: must be one of 'fn'"),
         ('precision = "float16"', "precision"),
+        ('precision = "int2"', "precision"),
         ('release_tail_s = "0.4"', "release_tail_s: must be a number"),
         ("release_tail_s = true", "release_tail_s: must be a number"),
         ("max_recording_s = 0", "between 1 and 3600 seconds"),

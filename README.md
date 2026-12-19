@@ -78,7 +78,8 @@ Uninstall with `brew uninstall --zap --cask secretarybird`, which also deletes y
 ## Limits
 
 - Every dictation is saved to the history, with its audio when there is any. There is no setting to turn the history off yet, and it has no size limit.
-- It uses about 3 GB of memory at rest and more during a long dictation.
+- At the default precision it uses about 2.5 GB of memory at rest, and more during a long dictation. The Precision
+  setting can bring that down to under 1 GB.
 
 Bluetooth microphones, keyboard layouts and the rest are in [known limits](docs/USING.md#known-limits).
 

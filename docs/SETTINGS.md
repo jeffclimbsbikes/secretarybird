@@ -11,7 +11,7 @@ keeps your comments.
 | `restore_delay_s` | `1` | 0 to 10 | Seconds before your previous clipboard is restored. |
 | `mic_start_warning_s` | `0.2` | 0 to 10 | Show a warning if the microphone takes longer than this to start. |
 | `max_recording_s` | `300` | 1 to 3600 | Longest recording. A longer hold is stopped and transcribed. |
-| `precision` | `"float32"` | `"float32"`, `"bfloat16"` | Model weight precision. bfloat16 uses less memory. |
+| `precision` | `"float32"` | `"float32"`, `"bfloat16"`, `"int8"`, `"int4"` | Model weight precision. Smaller values use less memory. |
 | `pill` | `true` | `true` or `false` | Show the pill at the bottom of the screen. |
 | `sounds` | `false` | `true` or `false` | Play start and stop sounds (app only). |
 | `menu_previews` | `false` | `true` or `false` | Show dictation text in the Paste Recent menu (app only). |
@@ -20,6 +20,22 @@ keeps your comments.
 
 For completion and validation in an editor that uses Taplo (such as the Even Better TOML extension), add
 `#:schema <URL of docs/settings.schema.json>` as the file's first line.
+
+## Precision
+
+The `precision` setting trades memory against accuracy. `int8` and `int4` quantize the same pinned model when it
+loads, so there is no extra download. Changing the setting reloads the model on the next launch.
+
+| Settings page | Value | Memory after load | WER |
+|---|---|---|---|
+| Full · 2.5 GB | `"float32"` | 2.47 GB | 2.81% |
+| Less memory · 1.8 GB | `"bfloat16"` | 1.81 GB | 2.80% |
+| Small · 1.0 GB | `"int8"` | 1.03 GB | 2.78% |
+| Smallest · 0.8 GB, may miss rare words | `"int4"` | 0.80 GB | 2.73% |
+
+These were measured on 400 LibriSpeech clips on one Mac (M1 Max), so they are a guide. `int4` changed the text of
+about 8% of the clips, about as many for the better as for the worse. Rare words and names have not been measured
+yet. Speed was within about 7% of `float32`, except `bfloat16`, which was about 25% slower.
 
 ## Dictionary
 

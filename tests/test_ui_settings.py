@@ -559,8 +559,22 @@ def test_no_event_carries_a_path_or_a_device_name(tmp_path: Path) -> None:
             assert str(tmp_path) not in str(value)
 
 
-def test_every_precision_has_its_words() -> None:
-    assert set(ui_settings.PRECISION_WORDS) == set(engine.PRECISIONS)
+def test_every_precision_has_a_name_and_a_size() -> None:
+    assert set(ui_settings.PRECISION_CHOICES) == set(engine.PRECISIONS)
+
+
+def test_the_precision_popup_offers_the_four_precisions_with_their_words(tmp_path: Path) -> None:
+    page, _s, shell, _ = built(tmp_path)
+    try:
+        popup = page.controls["precision"]
+        assert [(str(item.title()), str(item.representedObject())) for item in popup.itemArray()] == [
+            ("Full · 2.5 GB", "float32"),
+            ("Less memory · 1.8 GB", "bfloat16"),
+            ("Small · 1.0 GB", "int8"),
+            ("Smallest · 0.8 GB, may miss rare words", "int4"),
+        ]
+    finally:
+        shell.close()
 
 
 def test_every_name_the_page_edits_is_a_field_of_its_file() -> None:
@@ -810,7 +824,7 @@ def test_the_view_draws_the_files_values(tmp_path: Path) -> None:
     try:
         assert str(page.controls["dictation_key"].selectedItem().representedObject()) == "right_option"
         assert page.controls["pill"].state() == 0
-        assert str(page.controls["precision"].titleOfSelectedItem()) == "Less memory"
+        assert str(page.controls["precision"].titleOfSelectedItem()) == "Less memory · 1.8 GB"
         assert page.numbers["release_tail_s"].field.stringValue() == "0.30 s"
         assert str(page.controls["microphone"].titleOfSelectedItem()) == "System Default (MacBook Pro Microphone)"
         assert not page.pending_row.isHidden()

@@ -51,7 +51,7 @@ class Settings(BaseModel):
     max_recording_s: float = Field(
         300.0, ge=1, le=3600, description="Longest recording. A longer hold is stopped and transcribed."
     )
-    precision: Precision = Field("float32", description="Model weight precision. bfloat16 uses less memory.")
+    precision: Precision = Field("float32", description="Model weight precision. Smaller values use less memory.")
     pill: bool = Field(True, description="Show the pill at the bottom of the screen.")
     sounds: bool = Field(False, description="Play start and stop sounds (app only).")
     menu_previews: bool = Field(False, description="Show dictation text in the Paste Recent menu (app only).")

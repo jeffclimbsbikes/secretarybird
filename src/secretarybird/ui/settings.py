@@ -56,8 +56,15 @@ SHOW_IN_FINDER = "Show in Finder"
 SHOW_SETTINGS_FILE = "Show Settings File"
 KEY_MADE = "Encryption key made"
 SHOW_PREVIEWS = "Show text in Paste Recent"
-# bfloat16 has not been shown to be faster, so its label claims only less memory.
-PRECISION_WORDS: dict[Precision, str] = {"float32": "Full", "bfloat16": "Less memory"}
+# Smaller precisions have not been shown to be faster, so their labels claim only less memory.
+# Each precision's name and the memory it uses once the model is loaded, in GiB (Activity Monitor's "GB").
+PRECISION_CHOICES: dict[Precision, tuple[str, float]] = {
+    "float32": ("Full", 2.5),
+    "bfloat16": ("Less memory", 1.8),
+    "int8": ("Small", 1.0),
+    "int4": ("Smallest", 0.8),
+}
+PRECISION_LINE = "Memory figures are approximate. The smallest can miss rare words."
 OPEN_LOG = "Open Log"
 SHOW_LOG = "Show Log in Finder"
 REPORT_LINE = (
@@ -125,6 +132,11 @@ AFTER_START = {
     "pill": "the pill",
     "restore_delay_s": "the clipboard restore delay",
 }
+
+
+def precision_title(precision: Precision) -> str:
+    name, gb = PRECISION_CHOICES[precision]
+    return f"{name} · {gb:.1f} GB" + (", may miss rare words" if precision == "int4" else "")
 
 
 def joined(names: Sequence[str]) -> str:
@@ -885,9 +897,9 @@ class SettingsPage(Page):
             self.numbers[stepper.name] = _Number(stepper, control, number)
             self.lines[f"{stepper.name}_pending"] = waiting
         precision = _popup(t, "precisionChosen:", "Precision")
-        _fill(precision, [(PRECISION_WORDS[p], p) for p in PRECISIONS], PRECISIONS[0])
+        _fill(precision, [(precision_title(p), p) for p in PRECISIONS], PRECISIONS[0])
         precision_pending = _line()
-        precision_row = _row("Precision", precision_pending, precision)
+        precision_row = _row("Precision", precision_pending, precision, description=PRECISION_LINE)
         self.controls["precision"] = precision
         self.lines["precision_pending"] = precision_pending
         data = design.label("", PATH_STYLE, secondary=True)
