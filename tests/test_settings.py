@@ -38,8 +38,9 @@ def test_a_file_that_is_not_utf8_is_a_settings_error_that_quotes_none_of_it(tmp_
 
 def test_media_is_left_alone_unless_asked_and_only_through_the_speakers() -> None:
     assert (Settings().pause_media, Settings().pause_media_when) == ("off", "speakers")
-    chosen = parse('pause_media = "pause"\npause_media_when = "always"')
-    assert (chosen.pause_media, chosen.pause_media_when) == ("pause", "always")
+    chosen = parse('pause_media = "fade"\npause_media_when = "always"')
+    assert (chosen.pause_media, chosen.pause_media_when) == ("fade", "always")
+    assert parse('pause_media = "pause"').pause_media == "pause"
 
 
 def test_the_data_folder_is_no_setting(tmp_path: Path) -> None:

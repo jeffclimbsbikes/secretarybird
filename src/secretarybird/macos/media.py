@@ -1,4 +1,4 @@
-"""Read the default output from Core Audio (through ctypes), and post the play/pause key."""
+"""Read the default output from Core Audio (through ctypes), change its volume, and post the play/pause key."""
 
 from __future__ import annotations
 
@@ -32,6 +32,7 @@ TAP_SETUP_LIMIT_S = 0.3  # How long past the listening time a tap may take to co
 LISTEN_THREAD = "media listen"
 TRANSPORT = "tran"  # kAudioDevicePropertyTransportType
 DATA_SOURCE = "ssrc"  # kAudioDevicePropertyDataSource
+MAIN_VOLUME = "vmvc"  # kAudioHardwareServiceDeviceProperty_VirtualMainVolume
 OUTPUT = "outp"  # kAudioObjectPropertyScopeOutput
 BUILT_IN = "bltn"  # kAudioDeviceTransportTypeBuiltIn
 SPEAKER = "ispk"  # kIOAudioOutputPortSubTypeInternalSpeaker
@@ -54,11 +55,22 @@ def _address(selector: str, scope: str = GLOBAL, element: int = 0) -> _Address:
 @functools.cache
 def _library() -> ctypes.CDLL:
     audio = ctypes.CDLL(CORE_AUDIO)
-    pointer, u32p = ctypes.c_void_p, ctypes.POINTER(ctypes.c_uint32)
+    pointer, u32p, flag = ctypes.c_void_p, ctypes.POINTER(ctypes.c_uint32), ctypes.POINTER(ctypes.c_ubyte)
     address = ctypes.POINTER(_Address)
     audio.AudioObjectGetPropertyData.argtypes = (ctypes.c_uint32, address, ctypes.c_uint32, pointer, u32p, pointer)
+    audio.AudioObjectSetPropertyData.argtypes = (
+        ctypes.c_uint32,
+        address,
+        ctypes.c_uint32,
+        pointer,
+        ctypes.c_uint32,
+        pointer,
+    )
     audio.AudioObjectGetPropertyDataSize.argtypes = (ctypes.c_uint32, address, ctypes.c_uint32, pointer, u32p)
-    for name in ("GetPropertyData", "GetPropertyDataSize"):
+    audio.AudioObjectHasProperty.argtypes = (ctypes.c_uint32, address)
+    audio.AudioObjectHasProperty.restype = ctypes.c_ubyte
+    audio.AudioObjectIsPropertySettable.argtypes = (ctypes.c_uint32, address, flag)
+    for name in ("GetPropertyData", "SetPropertyData", "GetPropertyDataSize", "IsPropertySettable"):
         getattr(audio, f"AudioObject{name}").restype = ctypes.c_int32
     return audio
 
@@ -69,6 +81,15 @@ class AudioObjects:
     def __init__(self) -> None:
         self._audio = _library()
         self._names: audio_devices.CoreAudio | None = None
+
+    def has(self, obj: int, selector: str, scope: str = GLOBAL, element: int = 0) -> bool:
+        return bool(self._audio.AudioObjectHasProperty(obj, ctypes.byref(_address(selector, scope, element))))
+
+    def settable(self, obj: int, selector: str, scope: str = GLOBAL, element: int = 0) -> bool:
+        flag = ctypes.c_ubyte(0)
+        where = _address(selector, scope, element)
+        status = self._audio.AudioObjectIsPropertySettable(obj, ctypes.byref(where), ctypes.byref(flag))
+        return bool(status == 0 and flag.value)
 
     def u32(self, obj: int, selector: str, scope: str = GLOBAL) -> int | None:
         value, size, where = ctypes.c_uint32(0), ctypes.c_uint32(U32), _address(selector, scope)
@@ -92,6 +113,22 @@ class AudioObjects:
         if self._names is None:
             self._names = audio_devices.CoreAudio()
         return self._names.string(obj, selector)
+
+    def main_volume(self, obj: int) -> float | None:
+        value, size = ctypes.c_float(0), ctypes.c_uint32(ctypes.sizeof(ctypes.c_float))
+        where = _address(MAIN_VOLUME, OUTPUT)
+        status = self._audio.AudioObjectGetPropertyData(
+            obj, ctypes.byref(where), 0, None, ctypes.byref(size), ctypes.byref(value)
+        )
+        return None if status else value.value
+
+    def set_main_volume(self, obj: int, level: float) -> None:
+        value, where = ctypes.c_float(level), _address(MAIN_VOLUME, OUTPUT)
+        status = self._audio.AudioObjectSetPropertyData(
+            obj, ctypes.byref(where), 0, None, ctypes.sizeof(value), ctypes.byref(value)
+        )
+        if status:
+            raise OSError(f"Core Audio refused the volume ({status})")
 
 
 def nothing_heard(seconds: float) -> list[float]:
@@ -140,6 +177,7 @@ class Output:
         self._given = audio
         self._objects: AudioObjects | None = None
         self._pid = os.getpid() if pid is None else pid
+        self._volume_of: int | None = None  # The device whose volume was read, which later writes change.
 
     @property
     def _audio(self) -> AudioObjects:
@@ -207,6 +245,27 @@ class Output:
         finally:
             threading.Thread(target=tap.__exit__, name=LISTEN_THREAD, daemon=True).start()
 
+    def volume(self) -> float | None:
+        """Return the volume of the default output, or None when its main volume cannot be set.
+
+        Later `set_volume` calls change the device that was read here, even if the default output moves.
+        """
+        self._volume_of = None
+        device = self.device()
+        if device is None or not (
+            self._audio.has(device, MAIN_VOLUME, OUTPUT) and self._audio.settable(device, MAIN_VOLUME, OUTPUT)
+        ):
+            return None
+        level = self._audio.main_volume(device)
+        if level is not None:
+            self._volume_of = device
+        return level
+
+    def set_volume(self, level: float) -> None:
+        if self._volume_of is None:
+            raise OSError("no volume was read first")
+        self._audio.set_main_volume(self._volume_of, level)
+
 
 def post_play_pause() -> None:
     """Post the play/pause media key, down and then up, to whichever app macOS counts as Now Playing."""
@@ -238,5 +297,7 @@ def media() -> Media:
         qualifies=output.qualifies,
         hear=output.hear,
         players=output.bundles,
+        volume=output.volume,
+        set_volume=output.set_volume,
         play_pause=post_play_pause,
     )

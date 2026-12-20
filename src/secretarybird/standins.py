@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import threading
 import time
 from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass, field, replace
@@ -31,6 +32,7 @@ class FakeClock:
     skipped: int = 0
     asleep: int = 0  # How far `now` runs ahead of `awake`.
     listeners: list[Callable[[int], None]] = field(default_factory=list)
+    lock: threading.RLock = field(default_factory=threading.RLock)  # The fades sleep on their own threads.
 
     def now(self) -> int:
         return clock_ns() + self.skipped
@@ -39,9 +41,10 @@ class FakeClock:
         return self.now() - self.asleep
 
     def sleep(self, seconds: float) -> None:
-        self.skipped += round(seconds * NS_PER_S)
-        for listener in list(self.listeners):
-            listener(self.now())
+        with self.lock:
+            self.skipped += round(seconds * NS_PER_S)
+            for listener in list(self.listeners):
+                listener(self.now())
 
 
 @dataclass
@@ -164,7 +167,7 @@ class MemoryClipboard:
 
 @dataclass
 class FakeMedia:
-    """Act as the Mac's output: its device, what is playing and the play/pause key.
+    """Act as the Mac's output: its device, what is playing, its volume and the play/pause key.
 
     Every change is appended to `events`, so a test can check its order against other steps. Pressing the key
     toggles `playing`, as a real press does, so a press that should not happen shows.
@@ -172,6 +175,7 @@ class FakeMedia:
 
     speakers: bool = True  # False when the output is headphones, a Bluetooth device or the like.
     playing: bool = True
+    level: float | None = 0.8  # None when the volume cannot be set.
     can_press: bool = True
     events: list[str] = field(default_factory=list)
     broken: set[str] = field(default_factory=set)  # Names of the methods that raise OSError.
@@ -230,6 +234,15 @@ class FakeMedia:
             + ([self.wrong] if self.other and self.wrong is not None else [])
         )
 
+    def volume(self) -> float | None:
+        self._check("volume")
+        return self.level
+
+    def set_volume(self, level: float) -> None:
+        self._check("set_volume")
+        self.level = level
+        self.events.append(f"volume {level:.2f}")
+
     def play_pause(self) -> None:
         self._check("play_pause")
         self.presses += 1
@@ -246,6 +259,8 @@ class FakeMedia:
             qualifies=self.qualifies,
             hear=self.hear,
             players=self.players,
+            volume=self.volume,
+            set_volume=self.set_volume,
             play_pause=self.play_pause,
         )
 

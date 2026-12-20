@@ -61,13 +61,14 @@ def _no_network(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(socket, "getaddrinfo", refuse)
 
 
-# A test never posts a media key, because someone may be listening.
+# A test never posts a media key or changes the real volume, because someone may be listening.
 @pytest.fixture(autouse=True)
 def _no_media_keys(monkeypatch: pytest.MonkeyPatch) -> None:
     def refuse(*_args: object, **_kwargs: object) -> object:
-        raise AssertionError("a test posted a media key")
+        raise AssertionError("a test posted a media key or changed the real volume")
 
     monkeypatch.setattr(media, "post_play_pause", refuse)
+    monkeypatch.setattr(media.AudioObjects, "set_main_volume", refuse)
 
 
 # A test never taps real sound, because that asks for a grant. One that needs a tap gives `audio_tap.Tap` its own.

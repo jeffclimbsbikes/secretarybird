@@ -19,6 +19,7 @@ from secretarybird.logs import log
 from secretarybird.loop import run
 from secretarybird.macos import desktop, grants, media, runloop
 from secretarybird.microphone import Microphone
+from secretarybird.pause_media import Pausing
 from secretarybird.saving import LOCK_FILE, hold_lock
 from secretarybird.stamp import Mode, ModelStamp, Stamp, read_version
 
@@ -232,13 +233,14 @@ def make_indicator(
 
 @dataclass
 class PreLoop:
-    """Manage the clipboard while no loop runs.
+    """Manage the clipboard while no loop runs, and put back the volume and the clipboard of the loop that took over.
 
     The app schedules `settle`, and a quit or a hang calls `restore_now`.
     """
 
     clipboard: paste.Clipboard
     handed: paste.Clipboard | None = None  # Set by `hand_over`.
+    handed_pausing: Pausing | None = None  # Set by `hand_over`.
 
     @classmethod
     def on(cls, desk: paste.Desktop) -> PreLoop:
@@ -260,16 +262,18 @@ class PreLoop:
 
     def hand_over(self, out: Outside) -> None:
         out.clipboard.pending, self.clipboard.pending = self.clipboard.pending, None
-        self.handed = out.clipboard
+        self.handed, self.handed_pausing = out.clipboard, out.pausing
 
     def restore_now(self, *, with_loop: bool = False) -> None:
-        """Restore the clipboard now, and with `with_loop` also restore the loop's clipboard.
+        """Restore the clipboard now, and with `with_loop` also restore the loop's clipboard and volume.
 
         This runs at quit, when the loop may be hung.
         """
         self.clipboard.restore_now()
         if with_loop and self.handed is not None:
             self.handed.restore_now(shielded=False)  # Skip the loop's shield, because it would re-raise the quit here.
+        if with_loop and self.handed_pausing is not None:
+            self.handed_pausing.restore_now()
 
 
 def mac_desktop() -> paste.Desktop:

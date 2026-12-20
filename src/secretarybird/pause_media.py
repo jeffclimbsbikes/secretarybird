@@ -17,11 +17,13 @@ if TYPE_CHECKING:
 
     Listen = Callable[[float], list[float]]  # Measure the sound of the next seconds: the peak of each slice of it.
 
-PauseMedia = Literal["off", "pause"]
+PauseMedia = Literal["off", "pause", "fade"]
 PAUSE_MEDIA = get_args(PauseMedia)
 PauseWhen = Literal["speakers", "always"]
 PAUSE_WHEN = get_args(PauseWhen)
 
+FADE_S = 0.12
+FADE_STEPS = 8
 LISTEN_S = (
     0.04  # Each measure of the sound is this long. It must be heard in two, one after the other, or it was a blip.
 )
@@ -33,6 +35,7 @@ FALLING_DB = 10  # At the cap, a sound this far below its loudest since the key 
 WAITING_NOTICE_S = 1.0  # After this long a wait for the sound to stop is shown in the pill.
 PAUSE_LIMIT_S = 3.5  # The microphone opens after this even if the pause has not returned. It exceeds VERIFY_S.
 RESUME_LIMIT_S = 2.0
+LOCK_WAIT_S = 1.0  # How long `restore_now`, called from another thread, waits for a volume change in progress.
 NS_PER_S = 1_000_000_000
 PAUSE_THREAD = "media pause"
 RESUME_THREAD = "media resume"
@@ -46,6 +49,8 @@ class Media:
     qualifies: Callable[[PauseWhen], bool]  # Whether the default output is one that `when` allows.
     hear: Callable[[], AbstractContextManager[Listen | None]]  # Open a tap on other processes' sound, if it can be.
     players: Callable[[], frozenset[str]]  # The bundle IDs of the processes that have their output open.
+    volume: Callable[[], float | None]  # The default output's volume from 0 to 1, or None when it cannot be set.
+    set_volume: Callable[[float], None]
     play_pause: Callable[[], None]
 
 
@@ -54,6 +59,8 @@ NO_MEDIA = Media(
     qualifies=lambda _when: False,
     hear=lambda: nullcontext(None),
     players=frozenset,
+    volume=lambda: None,
+    set_volume=lambda _level: None,
     play_pause=lambda: None,
 )
 
@@ -123,6 +130,11 @@ class Decision:
         self._into = self.after_key
 
 
+def fade_levels(start: float, end: float, steps: int = FADE_STEPS) -> list[float]:
+    """Return the volumes of a fade, in order. The last one is exactly `end`."""
+    return [start + (end - start) * n / steps for n in range(1, steps)] + [end]
+
+
 class Laps:
     """Time the steps of one pause, each in milliseconds since the one before."""
 
@@ -139,20 +151,28 @@ class Pausing:
     """Pause the media at a key-down and resume what was paused once the dictation's outcome is known.
 
     The pause runs on a helper thread because a Core Audio call on a device that is going away can block. The loop
-    waits for at most PAUSE_LIMIT_S, and only until the sound has stopped or its verdict is in.
-    The resume runs on a helper thread that the loop does not wait for until `wait`.
+    waits for at most PAUSE_LIMIT_S, and only until the media is silent: after a fade that is when the volume reaches
+    zero, and the helper then posts the key, listens for up to VERIFY_S and puts the volume back while the
+    microphone opens. Without a fade the loop waits until the sound has stopped, or its verdict is in.
+    The resume runs on a helper thread that the loop does not wait for until `wait`, so a fade-in never delays the
+    paste.
     """
 
     def __init__(
         self,
         media: Media,
+        sleep: Callable[[float], None],
         now: Callable[[], int],
         waiting: Callable[[], object] = lambda: None,
     ) -> None:
-        self._media, self._now, self._waiting = media, now, waiting  # `waiting`: tell the user
+        self._media, self._sleep, self._now, self._waiting = media, sleep, now, waiting  # `waiting`: tell the user
+        self._lock = threading.Lock()  # Held for each volume change.
         self._state = threading.Lock()  # Held to decide whether a pause is still wanted, and to press the key.
         self._epoch = 0  # Each `begin` and each `resume` starts a new one, which makes an older pause helper stale.
+        self._saved: float | None = None  # The volume to put back while a fade has lowered it.
+        self._retired = False  # Set by `restore_now`: no volume changes until the next `begin`.
         self._paused = False  # True while this dictation has paused the media and not yet resumed it.
+        self._faded = False
         self._unavailable_said = False
         self._pausing: threading.Thread | None = None
         self._resuming: threading.Thread | None = None
@@ -164,7 +184,7 @@ class Pausing:
         with self._state:
             self._epoch += 1
             epoch = self._epoch
-        self._paused = False
+        self._retired, self._paused, self._faded = False, False, False
         self.pause_span = self.resume_span = None
         if mode == "off":
             return
@@ -173,7 +193,7 @@ class Pausing:
             silent = threading.Event()
             thread = threading.Thread(
                 target=contextvars.copy_context().run,
-                args=(self._pause, when, epoch, silent),
+                args=(self._pause, mode, when, epoch, silent),
                 name=PAUSE_THREAD,
                 daemon=True,
             )
@@ -201,7 +221,7 @@ class Pausing:
             return
         try:
             thread = threading.Thread(
-                target=contextvars.copy_context().run, args=(self._resume,), name=RESUME_THREAD, daemon=True
+                target=contextvars.copy_context().run, args=(self._resume, self._faded), name=RESUME_THREAD, daemon=True
             )
             self._resuming = thread
             thread.start()
@@ -217,7 +237,23 @@ class Pausing:
         if thread.is_alive():
             log.warning("media.slow", what="resume", limit_s=RESUME_LIMIT_S)
 
-    def _pause(self, when: PauseWhen, epoch: int, silent: threading.Event) -> None:
+    def restore_now(self) -> None:
+        """Put the volume back if a fade has lowered it, and stop any fade still running.
+
+        A quit or a hang calls this, from any thread.
+        """
+        self._retired = True
+        if not self._lock.acquire(timeout=LOCK_WAIT_S):
+            log.warning("media.busy", waited_s=LOCK_WAIT_S)
+            return
+        try:
+            level, self._saved = self._saved, None
+            if level is not None:
+                self._set(level)
+        finally:
+            self._lock.release()
+
+    def _pause(self, mode: PauseMedia, when: PauseWhen, epoch: int, silent: threading.Event) -> None:
         laps = Laps(self._now)
         decision = Decision()
         try:
@@ -239,11 +275,12 @@ class Pausing:
                     decision.outcome = found if decision.bundles or found == "blip" else "nothing_outputting"
                     return
                 decision.steps_ms["check"] = laps.lap()
-                self._press_and_verify(epoch, silent, measure, laps, decision)
+                self._press_and_verify(mode, epoch, silent, measure, laps, decision)
         except Exception as error:
             log.warning("media.failed", what="pause", error_type=type(error).__name__)
         finally:
             silent.set()
+            self._put_back()
             log.info(
                 "media.decided",
                 outcome=decision.outcome,
@@ -256,6 +293,7 @@ class Pausing:
 
     def _press_and_verify(
         self,
+        mode: PauseMedia,
         epoch: int,
         silent: threading.Event,
         listen: Listen,
@@ -263,12 +301,20 @@ class Pausing:
         decision: Decision,
     ) -> None:
         before = decision.bundles
+        level = self._fade_level(mode == "fade")
+        fade = level is not None
+        if level is not None:
+            self._lower(level)
+        if fade:
+            decision.steps_ms["fade_down"] = laps.lap()
+            silent.set()  # The speakers are silent, so the microphone cannot record the media.
         with self._state:
-            if epoch != self._epoch:  # The dictation moved on while this helper was blocked.
+            # A quit put the volume back, or the dictation moved on while this helper was blocked.
+            if self._retired or epoch != self._epoch:
                 decision.outcome = "cancelled"
                 return
             self._media.play_pause()
-            self._paused = True
+            self._paused, self._faded = True, fade
         decision.steps_ms["key"] = laps.lap()
         decision.key_pressed()
         verdict = self._verify(listen, before, silent.set, self._now() + round(VERIFY_S * NS_PER_S))
@@ -280,6 +326,16 @@ class Pausing:
             decision.outcome = "wrong_target"
         else:
             decision.outcome = "paused"
+        self._put_back()
+        if fade:
+            decision.steps_ms["restore"] = laps.lap()
+
+    def _fade_level(self, wanted: bool) -> float | None:
+        """Return the volume to fade from, or None, with a log line, when a fade was wanted and cannot be done."""
+        level = self._media.volume() if wanted else None
+        if wanted and level is None:
+            log.info("media.fade_unavailable")
+        return level
 
     def _players(self) -> frozenset[str]:
         try:
@@ -293,14 +349,21 @@ class Pausing:
             self._unavailable_said = True
             log.warning("media.unavailable")
 
-    def _resume(self) -> None:
+    def _resume(self, faded: bool) -> None:
         began = self._now()
         try:
-            self._media.play_pause()
-            log.info("media.resumed")
+            level = self._fade_level(faded)
+            if level is not None:
+                self._silence(level)
+                self._media.play_pause()
+                self._ramp(0.0, level)
+            else:
+                self._media.play_pause()
+            log.info("media.resumed", mode="fade" if level is not None else "pause")
         except Exception as error:
             log.warning("media.failed", what="resume", error_type=type(error).__name__)
         finally:
+            self._put_back()
             self.resume_span = (began, self._now())
 
     def _verify(
@@ -342,6 +405,41 @@ class Pausing:
         after = self._players()
         with self._state:
             if epoch == self._epoch:  # Otherwise the resume has taken over this key.
-                self._media.play_pause()
+                if not self._retired:
+                    self._media.play_pause()
                 self._paused = False
         log.warning("media.wrong_target", bundles=",".join(sorted(after - before or after)))
+
+    def _lower(self, level: float) -> None:
+        """Remember `level` as the volume to put back, then fade down to zero."""
+        with self._lock:
+            self._saved = level
+        self._ramp(level, 0.0)
+
+    def _silence(self, level: float) -> None:
+        """Remember `level` as the volume to put back, then mute at once, so the resumed media starts silent."""
+        with self._lock:
+            self._saved = level
+            if not self._retired:
+                self._media.set_volume(0.0)
+
+    def _ramp(self, start: float, end: float) -> None:
+        for step in fade_levels(start, end):
+            with self._lock:
+                if self._retired:
+                    return
+                self._media.set_volume(step)
+            self._sleep(FADE_S / FADE_STEPS)
+
+    def _put_back(self) -> None:
+        with self._lock:
+            level, self._saved = self._saved, None
+            if level is not None:
+                self._set(level)
+
+    def _set(self, level: float) -> None:
+        """Set the volume, never raising, because this runs where the volume must be put back whatever happens."""
+        try:
+            self._media.set_volume(level)
+        except Exception as error:
+            log.warning("media.failed", what="volume restore", error_type=type(error).__name__)

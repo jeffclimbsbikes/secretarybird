@@ -2152,7 +2152,7 @@ def test_a_missing_system_audio_grant_is_noted_only_while_pausing_media_is_on(ri
 
 
 def test_a_missing_system_audio_grant_is_noted_when_pausing_media_is_on(rig: Rig) -> None:
-    (rig.folder / "settings.toml").write_text('pill = false\npause_media = "pause"\n')
+    (rig.folder / "settings.toml").write_text('pill = false\npause_media = "fade"\n')
     rig.reads[Grant.SYSTEM_AUDIO] = Read.OFF
     session = rig.start()
     try:

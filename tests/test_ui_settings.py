@@ -584,7 +584,7 @@ def test_the_precision_popup_offers_the_four_precisions_with_their_words(tmp_pat
 
 def test_the_pause_media_popups_offer_their_words_and_the_second_is_off_while_the_first_is() -> None:
     assert ui_settings.PAUSE_MEDIA_TITLE == "Pause media while dictating"
-    assert [title for title, _ in ui_settings.PAUSE_MEDIA_CHOICES] == ["Off", "Pause"]
+    assert [title for title, _ in ui_settings.PAUSE_MEDIA_CHOICES] == ["Off", "Pause", "Fade out"]
     assert [title for title, _ in ui_settings.PAUSE_WHEN_CHOICES] == [
         "Only through the Mac's speakers",
         "On any output",
@@ -597,13 +597,13 @@ def test_pause_media_is_written_and_waits_for_a_relaunch_and_its_second_choice_n
     s.model.set_setting("pause_media_when", "always")  # Refused: the page keeps it off while pausing is off.
     s.settle()
     assert settings.parse(s.text()).pause_media_when == "speakers"
-    s.model.set_setting("pause_media", "pause")
+    s.model.set_setting("pause_media", "fade")
     s.settle()
     assert s.model.enabled("pause_media_when")
     s.model.set_setting("pause_media_when", "always")
     s.settle()
     loaded = settings.parse(s.text())
-    assert (loaded.pause_media, loaded.pause_media_when) == ("pause", "always")
+    assert (loaded.pause_media, loaded.pause_media_when) == ("fade", "always")
     assert s.model.pending() == ["pause_media", "pause_media_when"]
     assert ui_settings.pending_line(s.model.pending()) == (
         "Pausing media and where media is paused apply after a relaunch."
@@ -704,7 +704,7 @@ def test_the_page_shows_both_pause_media_popups_and_the_second_is_disabled_while
         first, second = page.controls["pause_media"], page.controls["pause_media_when"]
         assert not first.isHiddenOrHasHiddenAncestor()
         assert not second.isHiddenOrHasHiddenAncestor()
-        assert [str(item.title()) for item in first.itemArray()] == ["Off", "Pause"]
+        assert [str(item.title()) for item in first.itemArray()] == ["Off", "Pause", "Fade out"]
         assert [str(item.title()) for item in second.itemArray()] == [
             "Only through the Mac's speakers",
             "On any output",
@@ -713,11 +713,11 @@ def test_the_page_shows_both_pause_media_popups_and_the_second_is_disabled_while
         assert first.isEnabled()
         assert not second.isEnabled()
         page.target.pauseMediaChosen_(first)  # The selection is still Off, so nothing is written.
-        first.selectItemAtIndex_(1)
+        first.selectItemAtIndex_(2)
         page.target.pauseMediaChosen_(first)
         s.settle()
         assert second.isEnabled()
-        assert str(first.titleOfSelectedItem()) == "Pause"
+        assert str(first.titleOfSelectedItem()) == "Fade out"
         assert page.lines["pause_media_pending"].stringValue() == ui_settings.AFTER_RELAUNCH
         second.selectItemAtIndex_(1)
         page.target.pauseWhenChosen_(second)
@@ -977,10 +977,12 @@ def test_turning_pausing_on_asks_for_system_audio_recording_once_it_is_saved_and
     tmp_path: Path,
 ) -> None:
     s = shown(tmp_path)
-    s.model.set_setting("pause_media", "pause")
+    s.model.set_setting("pause_media", "fade")
     assert s.asked == []  # Only once it is saved.
     s.settle()
     assert s.asked == ["system audio"]
+    s.model.set_setting("pause_media", "pause")  # On to on is not a new ask.
+    s.settle()
     s.model.set_setting("pause_media", "off")
     s.model.set_setting("pause_media_when", "always")
     s.model.set_setting("pill", False)

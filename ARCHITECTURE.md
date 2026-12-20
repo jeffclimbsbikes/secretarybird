@@ -19,7 +19,7 @@ All modules are in `src/secretarybird/`. Core modules never import from `macos/`
 | `engine.py`, `model_files.py` | Runs Parakeet on MLX, and downloads the pinned model. |
 | `saving.py` | Resamples to 16 kHz, encodes FLAC in memory, and holds the data folder lock. |
 | `paste.py` | Pastes through the clipboard, or copies. |
-| `pause_media.py` | Decides from the measured sound whether to pause what is playing, pauses it at the key-down, and resumes it once the outcome is known. |
+| `pause_media.py` | Decides from the measured sound whether to pause what is playing, pauses it at the key-down, resumes it once the outcome is known, and runs the optional fade and puts the volume back. |
 | `dictionary.py` | Loads `dictionary.toml` and applies it. |
 | `store.py`, `history.py`, `dbkey.py` | The SQLCipher history and its encryption key. |
 | `settings.py`, `tomlfile.py`, `state.py` | The settings model (pydantic) and `SettingsFile`, the background file writer, and `state.json`. |
@@ -41,7 +41,9 @@ loads the repository's pixi environment (`SBRepoPath`). A release build loads it
    Settings page is in front.
 2. If `pause_media` is on and another process is heard playing sound, the play/pause key is posted and the pill
    shows Starting until the sound stops (at most 3 s), then the microphone opens. The wait is shown in the pill
-   after 1 s. The microphone opens at once when nothing is playing. The model warm-up starts and the frontmost app
+   after 1 s. With `pause_media = "fade"` the volume is first lowered to zero over about 120 ms, and the microphone
+   opens as soon as it is zero, while the key, the wait and the volume's restore follow on the helper thread. The
+   microphone opens at once when nothing is playing. The model warm-up starts and the frontmost app
    is recorded.
 3. Recording continues until the key is released, another key is pressed, the stream breaks, the Mac sleeps or
    the length limit is reached. The stream is closed on its own thread.
@@ -73,7 +75,8 @@ The dictation thread runs the model, saves the result and polls the key. The oth
 alongside it.
 
 The pause at the key-down and the resume after the paste each run on a short-lived thread, because a Core Audio
-call on a device that is going away can block. The loop waits for the pause for at most 3.5 s.
+call on a device that is going away can block. The loop waits for the pause for at most 3.5 s, and the resume is
+not waited for until `dictation.finish`, so a fade-in never delays a paste.
 
 `dictation.finish` waits for the warm-up, mic-close and resume threads. The writer thread (`tomlfile.Writer`) writes
 `settings.toml`, `dictionary.toml` and `state.json`, and runs deletes from History. Before the app exits because
@@ -136,8 +139,9 @@ Each rule is enforced in the code listed next to it and covered by tests.
 | On quit, the app waits up to 10 s for a dictation in progress and saves it. Every cleanup step has its own time limit. | `Session.should_terminate`, `macos.runloop.quit_later` |
 | After a hang, the app relaunches itself at most 3 times in 10 minutes. | `Session.hang_exit`, `macos.runloop.relaunch` |
 | A dictation made while Secretarybird is in front is copied, never pasted into Secretarybird itself. While Secretarybird's Settings page is in front, the dictation key starts nothing. Nothing is recorded, copied or shown, and only `press.ignored_settings` is logged. Pausing and a first run's recovery window are checked first, and they show their own card. | `paste.why_not_paste`, `loop.ignored` |
-| Pausing media never stops or delays a dictation for more than 3.5 s. Any Core Audio or key error is logged as `media.failed` and the dictation goes on. After the limit the microphone opens anyway (`media.slow`), and a pause that unblocks later presses nothing. After a watchdog hang the app exits without resuming, so the media stays paused. | `pause_media.Pausing.begin`, `pause_media.Pausing._pause` |
+| Pausing media never stops or delays a dictation for more than 3.5 s, or its fade. Any Core Audio or key error is logged as `media.failed` and the dictation goes on. After the limit the microphone opens anyway (`media.slow`), and a pause that unblocks later presses nothing. After a watchdog hang the app exits without resuming, so the media stays paused (a fade's volume is put back). | `pause_media.Pausing.begin`, `pause_media.Pausing._pause` |
 | The media key is posted only when sound from another process is heard through the audio tap, because the key toggles and would start playback. Without Accessibility, without System Audio Recording, or before macOS 14.2, it is never posted (`media.unavailable`, once). | `pause_media.may_pause`, `pause_media.heard`, `macos.media.Output.hear` |
 | Sound that goes on after the key means the key reached another app, so it is pressed again and nothing is resumed (`media.wrong_target`). Only the media that this dictation paused is resumed, once. | `pause_media.Pausing._verify`, `pause_media.Pausing.resume` |
+| The volume ends where the user had it. A fade restores it when it fails, is stopped or the app quits, and a hang restores it before it exits. A fade is never started when the output's main volume can't be set: it pauses without one. If the user changes the volume during a fade, the saved value wins (`media.fade_unavailable`, `media.busy`). | `pause_media.Pausing._put_back`, `pause_media.Pausing.restore_now`, `dictation.hung`, `loop.run`, `startup.PreLoop.restore_now` |
 | Turning `pause_media` on in Settings asks for System Audio Recording with the private `TCCAccessRequest`, because a tap never makes macOS prompt. The Permissions page shows its row only while the setting is on. | `macos.grants.request_system_audio`, `ui.permissions.WITH_PAUSE_MEDIA` |
 | librosa, numba and llvmlite are never imported. | `tests/test_imports.py` |

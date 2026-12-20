@@ -233,14 +233,16 @@ LINES: dict[str, Callable[[MutableMapping[str, Any]], str]] = {
     "microphone.refresh_failed": lambda e: (
         f"the input devices changed, but PortAudio did not restart ({e['error_type']}); it tries again"
     ),
-    "media.resumed": lambda _e: "resumed what was playing",
+    "media.resumed": lambda e: f"resumed what was playing ({e['mode']})",
     "media.decided": decided_line,
     "media.unavailable": lambda e: "media cannot be paused: no sound can be heard (System Audio Recording is off)",
     "media.wrong_target": lambda e: (
         f"media key reached another app ({e['bundles'] or 'unknown'}) and was pressed again to undo it"
     ),
+    "media.fade_unavailable": lambda _e: "the output's volume cannot be set, so the media is paused without a fade",
     "media.failed": lambda e: f"the media {e['what']} failed ({e['error_type']}); dictating goes on",
     "media.slow": lambda e: f"the media {e['what']} took more than {e['limit_s']:g} s; dictating did not wait for it",
+    "media.busy": lambda e: f"the volume was not put back: a volume change was still running after {e['waited_s']:g} s",
     "ui.paste_last": lambda e: request_line("paste last", e),
     "ui.copy_last": lambda e: request_line("copy last", e),
     "ui.recent_paste": lambda e: request_line("a recent dictation", e),

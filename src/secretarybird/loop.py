@@ -107,6 +107,7 @@ def run(out: dictation.Outside, settings: Settings, entries: list[dictation.Entr
         out.presses.busy(on=False)
         # Give a slow app time to read the paste before the clipboard is restored.
         out.wait(min(out.clipboard.due_in() or 0.0, settings.restore_delay_s))
+        out.pausing.restore_now()  # First, so that a clipboard error cannot leave the volume at zero.
         out.clipboard.restore_now()
 
 

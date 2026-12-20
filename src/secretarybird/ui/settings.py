@@ -54,7 +54,7 @@ NOT_CONNECTED = "(not connected)"
 DEFAULT_DEVICE = "default"  # Value logged for the system default microphone.
 
 PAUSE_MEDIA_TITLE = "Pause media while dictating"
-PAUSE_MEDIA_CHOICES = [("Off", "off"), ("Pause", "pause")]
+PAUSE_MEDIA_CHOICES = [("Off", "off"), ("Pause", "pause"), ("Fade out", "fade")]
 PAUSE_MEDIA_LINE = (
     "Presses Play/Pause when something is playing, and again once the text is pasted. "
     "macOS sends the key to the app it counts as Now Playing."

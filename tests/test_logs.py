@@ -485,7 +485,12 @@ GOLDEN: list[tuple[str, dict[str, Any], str]] = [
         },
         "pasted  [rec 900, pause 260, first frame 350, paste 372, resume 255 ms]",
     ),
-    ("media.resumed", {}, "resumed what was playing"),
+    ("media.resumed", {"mode": "pause"}, "resumed what was playing (pause)"),
+    (
+        "media.fade_unavailable",
+        {},
+        "the output's volume cannot be set, so the media is paused without a fade",
+    ),
     (
         "media.failed",
         {"what": "pause", "error_type": "OSError"},
@@ -530,6 +535,11 @@ GOLDEN: list[tuple[str, dict[str, Any], str]] = [
         "media.wrong_target",
         {"bundles": "com.spotify.client"},
         "media key reached another app (com.spotify.client) and was pressed again to undo it",
+    ),
+    (
+        "media.busy",
+        {"waited_s": 1.0},
+        "the volume was not put back: a volume change was still running after 1 s",
     ),
     (
         "dictation",

@@ -57,7 +57,8 @@ class Settings(BaseModel):
     pause_media: PauseMedia = Field(
         "off",
         description=(
-            "Pause what is playing while you dictate, and resume it after: off or pause. Needs System Audio Recording."
+            "Pause what is playing while you dictate: off, pause or fade (fade out, then pause)."
+            " Needs System Audio Recording."
         ),
     )
     pause_media_when: PauseWhen = Field(

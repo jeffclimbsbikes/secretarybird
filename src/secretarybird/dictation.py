@@ -224,7 +224,7 @@ class Outside:
         # The dataclass is frozen, so the fields are set through object.__setattr__.
         object.__setattr__(self, "clipboard", Clipboard(self.desktop, self.now, self.shield))
         waiting = lambda: self.indicator.notice(*WAITING_FOR_AUDIO, NoticeKind.WAITING)
-        object.__setattr__(self, "pausing", Pausing(self.media, self.now, waiting))
+        object.__setattr__(self, "pausing", Pausing(self.media, self.sleep, self.now, waiting))
 
 
 @dataclass
@@ -870,6 +870,7 @@ def hung(out: Outside, what: str, limit_s: float, entry: Entry | None = None) ->
         try:
             # Do this first, because the exit skips every finally block. The loop's shield is skipped, because
             # after a stop it would raise KeyboardInterrupt on this thread and skip the save below.
+            out.pausing.restore_now()  # First, so that a clipboard error cannot leave the volume at zero.
             out.clipboard.restore_now(shielded=False)
             if entry is not None:
                 entry.fail(f"{what} did not return within {limit_s:.0f} s")

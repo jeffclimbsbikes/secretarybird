@@ -13,7 +13,7 @@ keeps your comments.
 | `max_recording_s` | `300` | 1 to 3600 | Longest recording. A longer hold is stopped and transcribed. |
 | `precision` | `"float32"` | `"float32"`, `"bfloat16"`, `"int8"`, `"int4"` | Model weight precision. Smaller values use less memory. |
 | `pill` | `true` | `true` or `false` | Show the pill at the bottom of the screen. |
-| `pause_media` | `"off"` | `"off"`, `"pause"` | Pause what is playing while you dictate, and resume it after: off or pause. Needs System Audio Recording. |
+| `pause_media` | `"off"` | `"off"`, `"pause"`, `"fade"` | Pause what is playing while you dictate: off, pause or fade (fade out, then pause). Needs System Audio Recording. |
 | `pause_media_when` | `"speakers"` | `"speakers"`, `"always"` | Pause only when the sound comes from the Mac's speakers, or on any output. |
 | `sounds` | `false` | `true` or `false` | Play start and stop sounds (app only). |
 | `menu_previews` | `false` | `true` or `false` | Show dictation text in the Paste Recent menu (app only). |

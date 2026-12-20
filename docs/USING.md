@@ -50,7 +50,7 @@ in Applications with the new one. Your history and the model stay.
 
 ## Pause media
 
-With `pause_media` set to `"pause"` (Pause in Settings), pressing the dictation key pauses the music or video that
+With `pause_media` set to `"pause"` or `"fade"` (Pause and Fade out in Settings), pressing the dictation key pauses the music or video that
 is playing, and it resumes after the text is pasted or copied. It is off by default, and the setting applies after a
 relaunch.
 
@@ -62,6 +62,10 @@ relaunch.
 - The microphone opens once the sound has stopped, usually 0.2 to 0.5 s after the key-down. After 1 s the pill shows
   "Waiting for audio to stop…". If you let go of the key meanwhile, nothing is recorded.
 - If the key reached some other app and the sound goes on, it is pressed again to undo it.
+- `"fade"` lowers the volume to zero over about 0.12 s before pausing, so the microphone can open about 0.3 s after
+  the key-down, and the volume comes back after the check. After the paste it resumes with a fade-in of about
+  0.12 s. If the output's main volume can't be set, it pauses without the fade. If you change the volume while a
+  fade is running, your change is lost.
 - `pause_media_when` is `"speakers"` by default: only when the sound comes out of the Mac's own speakers, not
   headphones, Bluetooth, HDMI or a USB device. `"always"` allows any output.
 
