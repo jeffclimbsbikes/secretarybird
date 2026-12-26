@@ -43,21 +43,25 @@ loads the repository's pixi environment (`SBRepoPath`). A release build loads it
    shows Starting until the sound stops (at most 3.5 s), then the microphone opens. The wait is shown in the pill
    after 1 s. The microphone opens at once when nothing is playing. The model warm-up starts and the frontmost app
    is recorded.
-3. Recording continues until the key is released, another key is pressed, the stream breaks, the Mac sleeps or
-   the length limit is reached. The stream is closed on its own thread.
+3. Recording continues until the key is released, the stream breaks, the Mac sleeps or the length limit is
+   reached. Another key in the first 0.3 s makes a chord and drops the press. After that, Esc ends the
+   recording and cancels the paste. Any other key follows `stray_keys`, read at the key-down: by default the
+   recording continues and the text is pasted, `copy` continues and then copies, and `cancel` treats it as Esc.
+   The stream is closed on its own thread.
 4. The audio is resampled to 16 kHz and encoded as FLAC in memory. The model is given the samples decoded back
    from that FLAC.
 5. After the warm-up finishes, the model runs under the watchdog, and then the dictionary is applied.
 6. The text is pasted into the app that was frontmost at the key-down. It's copied instead if that app or window
    changed, Accessibility is off, Secretarybird is in front, or the text is ready more than 10 s after the
    release tail ended.
+   After a cancel it's neither pasted nor copied, only saved.
    Whatever the outcome, a dictation that paused the media resumes it as soon as the outcome is known.
 7. The text, the dictation's details and the FLAC are saved in one transaction, and the `dictation` log line is
    written.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/architecture-states-dark.png">
-  <img src="docs/images/architecture-states.png" alt="Pill states: Rest, then Starting and Recording while the key is held, then Transcribing. From there it returns to Rest when the text is pasted, shows Copied when it is not pasted, or shows Trouble when the dictation failed, the microphone started too late, a hold ended while the media was still pausing, or a hold of at least 1 s heard nothing. A tap or another key returns to Rest." width="576">
+  <img src="docs/images/architecture-states.png" alt="Pill states: Rest, then Starting and Recording while the key is held, then Transcribing. From there it returns to Rest when the text is pasted, shows Copied when it is not pasted, or shows Trouble when the dictation failed, the microphone started too late, a hold ended while the media was still pausing, or a hold of at least 1 s heard nothing. A tap, or another key in the first 0.3 s of the hold, returns to Rest. A cancel later in the hold goes through Transcribing to Rest with a Cancelled card." width="576">
 </picture>
 
 The pill's states during one dictation. Copied and Trouble go back to Rest on their own.
@@ -123,7 +127,8 @@ Each rule is enforced in the code listed next to it and covered by tests.
 | Every wait has a time limit. Ctrl-C stops the app promptly. If the model or microphone hangs, the app logs it and exits. | `interrupts.watchdog`, `dictation.hung` |
 | A missed key-up can't keep the microphone open, and recordings have a maximum length. The key poll only ends a recording after it has seen the key held down. | `dictation.hold` |
 | One press of a hot key makes one request. Key repeats while it's held are ignored. | `macos.hotkeys.HotKeys._request`, `REPEAT_GAP_S` |
-| The key tap only listens and ignores events the app posts itself. A tap, a key chord or silence pastes nothing. | `macos.desktop.KeyTap`, `keys.classify`, `dictation.hold` |
+| The key tap only listens and ignores events the app posts itself. A tap, a key chord or silence pastes nothing. A chord is another key in the first 0.3 s of the hold. A later key ends the recording only if it is Esc or `stray_keys` is `cancel`. | `macos.desktop.KeyTap`, `keys.classify`, `dictation.hold`, `dictation.is_chord` |
+| A cancel, by Esc or by another key with `stray_keys` set to `cancel`, pastes and copies nothing. The audio is still transcribed and the dictation is saved as `cancelled`. | `dictation.hold`, `dictation.steps` |
 | The key tap is rebuilt after a wake or a user switch. If macOS refuses it, it's retried 4 times over about a minute using run loop timers (no polling). If every retry fails, the menu, window and pill show that the key isn't heard until the next wake. | `macos.desktop.KeyTap._rebuild`, `Session.key_heard` |
 | The warm-up never delays recording and never runs at the same time as the model call. Its output is discarded. | `dictation.Warming`, `dictation.transcribe` |
 | A problem with the dictionary never stops a dictation. | `dictionary.Current.read`, `dictation.apply_dictionary` |

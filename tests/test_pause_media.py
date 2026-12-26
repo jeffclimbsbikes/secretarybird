@@ -16,6 +16,7 @@ import pytest
 from secretarybird import dictation, pause_media
 from secretarybird.dictation import Entry, Outside
 from secretarybird.indicator import State
+from secretarybird.keys import KeyEvent, KeyKind
 from secretarybird.macos import media as mac
 from secretarybird.paste import Outcome
 from secretarybird.pause_media import Pausing
@@ -881,3 +882,44 @@ def test_the_first_buffers_of_a_new_tap_are_not_counted_as_silence() -> None:
     assert mac.audio_tap.warm_wait(10.0, 10.0 + warm) == 0.0
     early = [(10.0, 0.0), (10.01, 0.0), (10.05, 0.3)]
     assert mac.audio_tap.chunks(early, began=10.03, seconds=0.04) == [0.0, 0.3]  # Earlier buffers are not counted.
+
+
+def press_during_the_pause(r: Rig, kind: KeyKind, at_s: float) -> None:
+    r.keys.events.append(KeyEvent(kind, r.clock.now() + round(at_s * 1e9)))
+    r.keys.events.sort(key=lambda e: e.t)
+
+
+def test_another_key_brushed_while_the_media_is_pausing_does_not_drop_the_hold() -> None:
+    r = rig(lag=20)  # The sound takes 0.8 s to stop.
+    press_during_the_pause(r, KeyKind.OTHER, 0.4)
+    press_during_the_pause(r, KeyKind.OTHER, 0.6)
+    entry = r.once(3.0)
+    assert (entry.outcome, r.clipboard.pasted) == ("pasted", [TEXT])
+    assert entry.strays == 2
+
+
+def test_a_release_after_a_brushed_key_still_says_the_media_was_pausing() -> None:
+    r = rig(lag=20)
+    press_during_the_pause(r, KeyKind.OTHER, 0.4)
+    entry = r.once(0.5)
+    assert (entry.outcome, entry.unheard) == ("ignored", dictation.Unheard.MEDIA)
+    assert "mic" not in r.events
+
+
+@pytest.mark.parametrize(("kind", "at_s"), [(KeyKind.OTHER, 0.1), (KeyKind.ESCAPE, 0.1), (KeyKind.ESCAPE, 0.5)])
+def test_a_chord_or_escape_while_the_media_is_pausing_drops_the_press(kind: KeyKind, at_s: float) -> None:
+    r = rig(lag=20)
+    press_during_the_pause(r, kind, at_s)
+    entry = r.once(3.0)
+    assert (entry.outcome, entry.unheard) == ("ignored", None)
+    assert "mic" not in r.events
+    assert (r.fake.presses, r.fake.playing) == (2, True)
+
+
+@pytest.mark.parametrize(("stray_keys", "outcome"), [("paste", "pasted"), ("copy", "copied"), ("cancel", "ignored")])
+def test_a_late_key_while_the_media_is_pausing_follows_stray_keys(stray_keys: str, outcome: str) -> None:
+    r = rig(Settings.model_validate({"pause_media": "pause", "stray_keys": stray_keys}), lag=20)
+    press_during_the_pause(r, KeyKind.OTHER, 0.4)
+    entry = r.once(3.0)
+    assert entry.outcome == outcome
+    assert ("mic" in r.events) is (stray_keys != "cancel")

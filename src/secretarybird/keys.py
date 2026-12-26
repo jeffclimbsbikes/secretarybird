@@ -4,10 +4,11 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from enum import StrEnum
-from typing import Literal
+from typing import Literal, get_args
 
 KEY_DOWN, KEY_UP, FLAGS_CHANGED = 10, 11, 12  # CGEventType
 HID_SYSTEM_STATE = 1  # kCGEventSourceStateHIDSystemState
+ESCAPE_KEYCODE = 0x35  # kVK_Escape
 
 SHIFT, CONTROL, OPTION, COMMAND, FN = 0x020000, 0x040000, 0x080000, 0x100000, 0x800000  # kCGEventFlagMask*
 
@@ -53,7 +54,15 @@ def modifier(name: str) -> Modifier | None:
 class KeyKind(StrEnum):
     DOWN = "down"
     UP = "up"
-    OTHER = "other key"  # Another key during a hold makes a chord, not a dictation.
+    OTHER = "other key"  # Early in a hold, it makes a chord, not a dictation.
+    ESCAPE = "escape"  # Another key too, but later in a hold it cancels the paste.
+
+
+ANOTHER_KEY = frozenset({KeyKind.OTHER, KeyKind.ESCAPE})  # A key that is not the dictation key went down.
+
+# What another key does once a hold is too long to be a chord. Esc always cancels.
+StrayKeys = Literal["paste", "copy", "cancel"]
+STRAY_KEYS = get_args(StrayKeys)
 
 
 @dataclass(frozen=True)
@@ -143,4 +152,6 @@ def classify(event_type: int, keycode: int, flags: int, source: int, key: Dictat
     if event_type == FLAGS_CHANGED:
         other = _BY_KEYCODE.get(keycode)  # Caps Lock and other unlisted modifiers count as another key going down.
         return None if other is not None and not flags & other.mask else KeyKind.OTHER
-    return KeyKind.OTHER if event_type == KEY_DOWN else None
+    if event_type != KEY_DOWN:
+        return None
+    return KeyKind.ESCAPE if keycode == ESCAPE_KEYCODE else KeyKind.OTHER

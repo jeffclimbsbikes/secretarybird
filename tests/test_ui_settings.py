@@ -1014,3 +1014,25 @@ def test_a_request_for_system_audio_recording_that_raises_is_logged_and_the_sett
     s.model.set_setting("pause_media", "pause")
     s.settle()
     assert settings.parse(s.text()).pause_media == "pause"
+
+
+def test_the_stray_keys_popup_is_written_and_used_by_the_next_dictation(tmp_path: Path) -> None:
+    page, s, shell, _ = built(tmp_path)
+    try:
+        popup = page.controls["stray_keys"]
+        assert [str(item.title()) for item in popup.itemArray()] == [
+            "Keep recording and paste",
+            "Keep recording and copy",
+            "Cancel and save to History",
+        ]
+        assert str(popup.titleOfSelectedItem()) == "Keep recording and paste"
+        popup.selectItemAtIndex_(2)
+        page.target.strayKeysChosen_(popup)
+        s.settle()
+        assert settings.parse(s.text()).stray_keys == "cancel"
+        assert s.live.get().stray_keys == "cancel"
+        assert s.model.pending() == []
+        with pytest.raises(ValueError, match="stray_keys"):
+            s.model.set_setting("stray_keys", "drop")
+    finally:
+        shell.close()

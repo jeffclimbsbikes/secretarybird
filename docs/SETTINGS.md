@@ -11,6 +11,7 @@ keeps your comments.
 | `restore_delay_s` | `1` | 0 to 10 | Seconds before your previous clipboard is restored. |
 | `mic_start_warning_s` | `0.2` | 0 to 10 | Show a warning if the microphone takes longer than this to start. |
 | `max_recording_s` | `300` | 1 to 3600 | Longest recording. A longer hold is stopped and transcribed. |
+| `stray_keys` | `"paste"` | `"paste"`, `"copy"`, `"cancel"` | What another key does after the first 0.3 s of a hold: keep recording and paste, keep recording and copy, or cancel and save to History. Esc always cancels. |
 | `precision` | `"float32"` | `"float32"`, `"bfloat16"`, `"int8"`, `"int4"` | Model weight precision. Smaller values use less memory. |
 | `pill` | `true` | `true` or `false` | Show the pill at the bottom of the screen. |
 | `pause_media` | `"off"` | `"off"`, `"pause"` | Pause what is playing while you dictate, and resume it after: off or pause. Needs System Audio Recording. |

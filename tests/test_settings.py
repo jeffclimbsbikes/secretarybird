@@ -42,6 +42,11 @@ def test_media_is_left_alone_unless_asked_and_only_through_the_speakers() -> Non
     assert (chosen.pause_media, chosen.pause_media_when) == ("pause", "always")
 
 
+def test_another_key_in_a_hold_keeps_recording_and_pastes_unless_asked() -> None:
+    assert Settings().stray_keys == "paste"
+    assert parse('stray_keys = "copy"').stray_keys == "copy"
+
+
 def test_the_data_folder_is_no_setting(tmp_path: Path) -> None:
     file = tmp_path / "settings.toml"
     file.write_text('data_folder = "~/elsewhere"\n')
@@ -64,6 +69,7 @@ def test_the_data_folder_is_no_setting(tmp_path: Path) -> None:
         ('pause_media = "loud"', "pause_media: must be one of 'off'"),
         ("pause_media = true", "pause_media: must be one of 'off'"),
         ('pause_media_when = "sometimes"', "pause_media_when: must be one of 'speakers'"),
+        ('stray_keys = "drop"', "stray_keys: must be one of 'paste'"),
         ('pill = "no"', "pill: must be true or false"),
         ("pill = 1", "pill: must be true or false"),
         ("microphone = 3", "microphone: must be a string"),

@@ -47,7 +47,7 @@ if TYPE_CHECKING:
 
 LEFT_BUTTON = 1  # The left button's bit in NSEvent.pressedMouseButtons.
 
-HINT_WORDS, HINT_CANCEL = "Dictate", "Another key cancels"
+HINT_WORDS, HINT_CANCEL = "Dictate", "Esc cancels"
 HINT_H, HINT_PAD, HINT_GAP = 28.0, 12.0, 8.0
 HINT_FILL = (14 / 255, 14 / 255, 17 / 255)  # A solid fill, darker than the glass.
 ABOVE_PT = 8.0  # The gap above the pill.
@@ -88,7 +88,7 @@ def hint_width(parts: tuple[Any, Any, Any]) -> float:
 
 
 class SBHintView(AppKit.NSView):
-    """Draw the hint: "Dictate", the key in a cap, and "Another key cancels". Set `parts` first."""
+    """Draw the hint: "Dictate", the key in a cap, and "Esc cancels". Set `parts` first."""
 
     def drawRect_(self, _dirty: object) -> None:
         _colour(HINT_FILL).set()

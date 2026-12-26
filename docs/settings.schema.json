@@ -51,6 +51,17 @@
       "title": "max_recording_s",
       "type": "number"
     },
+    "stray_keys": {
+      "default": "paste",
+      "description": "What another key does after the first 0.3 s of a hold: keep recording and paste, keep recording and copy, or cancel and save to History. Esc always cancels.",
+      "enum": [
+        "paste",
+        "copy",
+        "cancel"
+      ],
+      "title": "stray_keys",
+      "type": "string"
+    },
     "precision": {
       "default": "float32",
       "description": "Model weight precision. Smaller values use less memory.",

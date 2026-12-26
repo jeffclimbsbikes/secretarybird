@@ -10,7 +10,7 @@ import AppKit
 
 from secretarybird import audio_devices, keys, logs, settings, store, tomlfile
 from secretarybird.engine import PRECISIONS, Precision
-from secretarybird.keys import DICTATION_KEYS
+from secretarybird.keys import DICTATION_KEYS, STRAY_KEYS
 from secretarybird.logs import log
 from secretarybird.macos import login_item
 from secretarybird.macos.login_item import Result, Status, Switch
@@ -61,6 +61,14 @@ PAUSE_MEDIA_LINE = (
 )
 PAUSE_WHEN_TITLE = "Pause media on"
 PAUSE_WHEN_CHOICES = [("Only through the Mac's speakers", "speakers"), ("On any output", "always")]
+
+STRAY_KEYS_TITLE = "When another key is pressed while dictating"
+STRAY_KEYS_LINE = "After the first 0.3 s of a hold. Esc always cancels."
+STRAY_KEYS_CHOICES = [
+    ("Keep recording and paste", "paste"),
+    ("Keep recording and copy", "copy"),
+    ("Cancel and save to History", "cancel"),
+]
 
 SHOW_IN_FINDER = "Show in Finder"
 SHOW_SETTINGS_FILE = "Show Settings File"
@@ -127,6 +135,7 @@ SETTINGS_EDITED = (
     "mic_start_warning_s",
     "pause_media",
     "pause_media_when",
+    "stray_keys",
     "sounds",
     "menu_previews",
     "microphone",
@@ -145,7 +154,8 @@ AFTER_START = {
     "restore_delay_s": "the clipboard restore delay",
 }
 
-PAUSE_SETTINGS = ("pause_media", "pause_media_when")  # Written like the settings above, but read at each key-down.
+# Written like the settings above, but read at each key-down.
+KEY_DOWN_SETTINGS = ("pause_media", "pause_media_when", "stray_keys")
 
 
 def precision_title(precision: Precision) -> str:
@@ -417,7 +427,7 @@ class SettingsModel:
     def set_setting(self, name: str, value: object) -> None:
         """Write a settings.toml value from an Advanced control."""
         stepper = next((s for s in STEPPERS if s.name == name), None)
-        written = (*AFTER_START, *PAUSE_SETTINGS)  # Through the settings file, not as an app toggle.
+        written = (*AFTER_START, *KEY_DOWN_SETTINGS)  # Through the settings file, not as an app toggle.
         if name not in SETTINGS_EDITED or name == "dictation_key" or (name not in written and stepper is None):
             raise ValueError(f"the page does not edit {name}")
         if not self.enabled(name):
@@ -429,8 +439,10 @@ class SettingsModel:
             return
         if name == "precision" and value not in PRECISIONS:
             raise ValueError(f"no precision named {value}")
-        if (name == "pause_media" and value not in PAUSE_MEDIA) or (
-            name == "pause_media_when" and value not in PAUSE_WHEN
+        if (
+            (name == "pause_media" and value not in PAUSE_MEDIA)
+            or (name == "pause_media_when" and value not in PAUSE_WHEN)
+            or (name == "stray_keys" and value not in STRAY_KEYS)
         ):
             raise ValueError(f"no {name} named {value}")
         values = self.file_settings
@@ -624,6 +636,10 @@ class SBSettingsTarget(AppKit.NSObject):
     def pauseWhenChosen_(self, sender: Any) -> None:
         value = str(sender.selectedItem().representedObject())
         self.page.act("settings.pause_media_when", lambda: self.page.model.set_setting("pause_media_when", value))
+
+    def strayKeysChosen_(self, sender: Any) -> None:
+        value = str(sender.selectedItem().representedObject())
+        self.page.act("settings.stray_keys", lambda: self.page.model.set_setting("stray_keys", value))
 
     def advanced_(self, _sender: object) -> None:
         self.page.act("settings.advanced", self.page.toggle_advanced)
@@ -859,6 +875,9 @@ class SettingsPage(Page):
         _fill(when, PAUSE_WHEN_CHOICES, "speakers")
         when_pending = _line()
         when_row = _row(PAUSE_WHEN_TITLE, when_pending, when)
+        stray = _popup(t, "strayKeysChosen:", STRAY_KEYS_TITLE)
+        _fill(stray, STRAY_KEYS_CHOICES, "paste")
+        stray_row = _row(STRAY_KEYS_TITLE, stray, description=STRAY_KEYS_LINE)
         sounds = _switch("sounds", "Sounds", t)
         sounds_row = _row("Sounds", sounds, description=SOUNDS_LINE)
         self.controls |= {
@@ -866,6 +885,7 @@ class SettingsPage(Page):
             "microphone": microphone,
             "pause_media": pause,
             "pause_media_when": when,
+            "stray_keys": stray,
             "sounds": sounds,
         }
         self.lines |= {
@@ -877,7 +897,7 @@ class SettingsPage(Page):
             "pause_media_pending": pause_pending,
             "pause_media_when_pending": when_pending,
         }
-        return [key_row, microphone_row, pause_row, when_row, sounds_row]
+        return [key_row, microphone_row, stray_row, pause_row, when_row, sounds_row]
 
     def _app_rows(self) -> list[Any]:
         t = self.target
@@ -1020,7 +1040,11 @@ class SettingsPage(Page):
             pending = lines[f"{name}_pending"]
             pending.setStringValue_(AFTER_RELAUNCH if model.after_relaunch(name) and model.candidate is None else "")
 
-        for name, choices in (("pause_media", PAUSE_MEDIA_CHOICES), ("pause_media_when", PAUSE_WHEN_CHOICES)):
+        for name, choices in (
+            ("pause_media", PAUSE_MEDIA_CHOICES),
+            ("pause_media_when", PAUSE_WHEN_CHOICES),
+            ("stray_keys", STRAY_KEYS_CHOICES),
+        ):
             c[name].selectItemAtIndex_([value for _, value in choices].index(getattr(values, name)))
             c[name].setEnabled_(model.enabled(name))
         _fill(c["microphone"], model.microphone_choices(), values.microphone)

@@ -15,7 +15,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from secretarybird import tomlfile
 from secretarybird.engine import Precision
-from secretarybird.keys import Modifier
+from secretarybird.keys import Modifier, StrayKeys
 from secretarybird.pause_media import PauseMedia, PauseWhen
 
 if TYPE_CHECKING:
@@ -51,6 +51,13 @@ class Settings(BaseModel):
     )
     max_recording_s: float = Field(
         300.0, ge=1, le=3600, description="Longest recording. A longer hold is stopped and transcribed."
+    )
+    stray_keys: StrayKeys = Field(
+        "paste",
+        description=(
+            "What another key does after the first 0.3 s of a hold: keep recording and paste, keep recording and copy, "
+            "or cancel and save to History. Esc always cancels."
+        ),
     )
     precision: Precision = Field("float32", description="Model weight precision. Smaller values use less memory.")
     pill: bool = Field(True, description="Show the pill at the bottom of the screen.")

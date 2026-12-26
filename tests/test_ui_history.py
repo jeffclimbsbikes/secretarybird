@@ -248,6 +248,13 @@ def test_the_row_and_detail_words() -> None:
     assert ui_history.detail_header(undated) == ("Notes", "2 words")
 
 
+def test_a_cancelled_dictation_is_named_in_its_row_and_detail() -> None:
+    reason = "Esc was pressed during the hold"
+    cancelled = ui_history.make_item(dictation("d-9", "hello", outcome="cancelled", reason=reason), (), "Today")
+    assert ui_history.badge(cancelled) == "Cancelled"
+    assert ui_history.meta_line(cancelled) == "Cancelled: Esc was pressed during the hold."
+
+
 def test_the_fix_hint_shows_with_no_words_selected_and_hides_with_some(tmp_path: Path) -> None:
     s = stand(tmp_path)
     s.page.open_newest()

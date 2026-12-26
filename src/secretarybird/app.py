@@ -991,7 +991,12 @@ def real_begin(
         saved = live.get()  # Read once, so that both come from the same save.
         return saved.pause_media, saved.pause_media_when
 
-    out = replace(out, dictionary=dictionary.Current().read, pause_choice=pause_choice)
+    out = replace(
+        out,
+        dictionary=dictionary.Current().read,
+        pause_choice=pause_choice,
+        stray_choice=lambda: live.get().stray_keys,
+    )
 
     def close() -> None:
         tap.stop()

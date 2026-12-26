@@ -117,3 +117,8 @@ def test_a_chord_refuses_a_modifier_it_does_not_know() -> None:
 def test_the_global_shortcuts_are_defined_once() -> None:
     assert [(c.name, c.text) for c in keys.CHORDS] == [("paste_last", "⌃⌥V"), ("copy_last", "⌃⌥X")]
     assert keys.PASTE_LAST.spoken == "Control Option V"
+
+
+def test_escape_is_told_apart_from_other_keys() -> None:
+    assert event(KEY_DOWN, 0x35, HELD) is KeyKind.ESCAPE
+    assert event(KEY_UP, 0x35, HELD) is None

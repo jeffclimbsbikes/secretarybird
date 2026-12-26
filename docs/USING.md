@@ -60,7 +60,7 @@ applies to the next dictation.
   System Settings, Privacy & Security, Screen & System Audio Recording, then relaunch. Without it, or before
   macOS 14.2, nothing is paused.
 - The microphone opens once the sound has stopped, usually 0.2 to 0.5 s after the key-down. After 1 s the pill shows
-  "Waiting for audio to stop…". If you let go of the key meanwhile, nothing is recorded.
+  "Waiting for audio to stop…". If you let go of the key or press Esc meanwhile, nothing is recorded.
 - If the key reached some other app and the sound goes on, it is pressed again to undo it.
 - `pause_media_when` is `"speakers"` by default: only when the sound comes out of the Mac's own speakers, not
   headphones, Bluetooth, HDMI or a USB device. `"always"` allows any output.
@@ -78,7 +78,14 @@ For older dictations, use Copy in History or Paste Recent in the menu bar.
 
 ## When text is pasted
 
-- A tap shorter than 0.3 s, or the key pressed together with another key, does nothing.
+- A tap shorter than 0.3 s does nothing. So does another key pressed in the first 0.3 s of the hold, so
+  shortcuts that use the dictation key still work.
+- To cancel, press Esc while you hold the key, after the first 0.3 s. The recording ends and is transcribed
+  and saved in History, but nothing is pasted or copied. The app in front receives the Esc too.
+- Any other key pressed later in the hold does what `stray_keys` says ("When another key is pressed while
+  dictating" in Settings). By default the recording continues, and the text is pasted when you release the
+  dictation key. `"copy"` keeps recording too, but copies the text instead. `"cancel"` makes any key work
+  like Esc. A change applies to the next dictation.
 - While Secretarybird's Settings page is in front, the dictation key does nothing. Nothing is recorded, copied
   or shown, unless dictation is paused, which shows the Paused card.
 - The text is copied instead of pasted if the front app or its front window changed after you pressed the key,
@@ -90,7 +97,7 @@ For older dictations, use Copy in History or Paste Recent in the menu bar.
 
 ## Nothing was pasted
 
-Each dictation's line in the log has an `outcome` (`pasted`, `copied`, `empty`, `failed` or `ignored`) and a
+Each dictation's line in the log has an `outcome` (`pasted`, `copied`, `empty`, `failed`, `cancelled` or `ignored`) and a
 `reason`. A tap or a key chord is `ignored`: it shows no card and doesn't appear in History. A hold of 0.3 s or
 longer that you release before the microphone delivers any audio is also `ignored` and isn't in History, but
 it shows a card saying the microphone started too late, or that the media was still pausing. A hold shorter than 1 s with nothing heard is `empty`

@@ -194,7 +194,7 @@ def test_the_reach_lies_inside_the_rest_window_and_below_the_hint(rig: Rig) -> N
 
 def test_a_notice_is_spoken_once_and_labels_the_card_and_the_hint_names_key_and_cancel(rig: Rig) -> None:
     _, overlay, _, _ = rig
-    assert overlay.hint.accessibilityLabel() == "Dictate: hold Right Option. Another key cancels."
+    assert overlay.hint.accessibilityLabel() == "Dictate: hold Right Option. Esc cancels."
     assert SPOKEN == []
     rig[0].on_notice(TITLE, DETAIL, NoticeKind.TROUBLE)
     assert [f"{TITLE}. {DETAIL}"] == SPOKEN

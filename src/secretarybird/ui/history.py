@@ -83,9 +83,9 @@ DELETE_QUESTION = "Delete this dictation?"
 DELETE_LINE = "Its text and audio are removed from this Mac."
 NOT_DELETED = "The dictation could not be deleted."
 DICTIONARY_REFUSED = "The dictionary was not changed: {why}"
-BADGES = {"copied": "Copied", "empty": "No text", "failed": "Failed"}
+BADGES = {"copied": "Copied", "empty": "No text", "failed": "Failed", "cancelled": "Cancelled"}
 # These outcomes are not problems, so they get no SIGNAL colour.
-BADGE_SYMBOLS = {"copied": "doc.on.doc", "empty": "waveform.slash"}
+BADGE_SYMBOLS = {"copied": "doc.on.doc", "empty": "waveform.slash", "cancelled": "xmark.circle"}
 OUTCOME_WORDS = {"pasted": "Pasted", **BADGES}
 
 

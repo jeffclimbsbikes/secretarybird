@@ -60,6 +60,7 @@ class Outcome(StrEnum):
     COPIED = "copied"
     EMPTY = "empty"
     FAILED = "failed"
+    CANCELLED = "cancelled"  # Esc was pressed, so the text is only kept.
 
 
 @dataclass(frozen=True)
